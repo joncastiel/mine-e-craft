@@ -83,7 +83,15 @@ export class UI {
 
     root.querySelector('#btn-mine').addEventListener('click', () => this.handlers.onMine?.());
     root.querySelector('#btn-place').addEventListener('click', () => this.handlers.onPlace?.());
-    root.querySelector('#btn-jump').addEventListener('click', () => this.handlers.onJump?.());
+    const jumpBtn = root.querySelector('#btn-jump');
+    jumpBtn.addEventListener(
+      'pointerdown',
+      (e) => {
+        e.preventDefault();
+        this.handlers.onJump?.();
+      },
+      { passive: false }
+    );
 
     this.bindJoystick(root);
     this.bindLookTouch(root);

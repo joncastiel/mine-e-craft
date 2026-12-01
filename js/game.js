@@ -63,6 +63,7 @@ export class Game {
     this.running = false;
     this.booting = false;
     this.lastTime = 0;
+    this.groundedTimer = 0;
     this.highlight = null;
 
     this.boundResize = () => this.resize();
@@ -215,6 +216,7 @@ export class Game {
     this.player.y = top + EYE_HEIGHT;
     this.player.vy = 0;
     this.player.onGround = true;
+    this.groundedTimer = 0.16;
   }
 
   start(worldName) {
@@ -354,33 +356,62 @@ export class Game {
     }
   }
 
-  resolveVertical(p, prevY) {
-    p.onGround = false;
+  findGroundTopUnderPlayer() {
+    const p = this.player;
     const feet = p.y - EYE_HEIGHT;
-    const prevFeet = prevY - EYE_HEIGHT;
-
-    if (p.vy <= 0) {
-      const minX = Math.floor(p.x - PLAYER_RADIUS);
-      const maxX = Math.floor(p.x + PLAYER_RADIUS);
-      const minZ = Math.floor(p.z - PLAYER_RADIUS);
-      const maxZ = Math.floor(p.z + PLAYER_RADIUS);
-      let groundTop = -Infinity;
-      const probe = Math.floor(feet - 0.05);
-      for (let bx = minX; bx <= maxX; bx++) {
-        for (let bz = minZ; bz <= maxZ; bz++) {
-          for (let by = probe; by >= probe - 2; by--) {
-            if (!this.blockSolid(bx, by, bz)) continue;
-            groundTop = Math.max(groundTop, by + 1);
-          }
+    const minX = Math.floor(p.x - PLAYER_RADIUS);
+    const maxX = Math.floor(p.x + PLAYER_RADIUS);
+    const minZ = Math.floor(p.z - PLAYER_RADIUS);
+    const maxZ = Math.floor(p.z + PLAYER_RADIUS);
+    const probe = Math.floor(feet + 0.05);
+    let groundTop = -Infinity;
+    for (let bx = minX; bx <= maxX; bx++) {
+      for (let bz = minZ; bz <= maxZ; bz++) {
+        for (let b = probe; b >= probe - 4; b--) {
+          if (!this.blockSolid(bx, b, bz)) continue;
+          groundTop = Math.max(groundTop, b + 1);
         }
       }
-      if (groundTop > -Infinity && feet <= groundTop + 0.05 && prevFeet >= groundTop - 0.2) {
+    }
+    return groundTop > -Infinity ? groundTop : null;
+  }
+
+  isOnGround() {
+    const p = this.player;
+    if (p.vy > 3) return false;
+    const groundTop = this.findGroundTopUnderPlayer();
+    if (groundTop == null) return false;
+    const feet = p.y - EYE_HEIGHT;
+    const gap = feet - groundTop;
+    return gap >= -0.05 && gap <= 0.55;
+  }
+
+  applyGroundContact(p) {
+    const groundTop = this.findGroundTopUnderPlayer();
+    if (groundTop == null) {
+      p.onGround = false;
+      return;
+    }
+    const feet = p.y - EYE_HEIGHT;
+    const gap = feet - groundTop;
+    if (gap <= 0.55 && p.vy <= 0.35) {
+      if (gap > 0.008) {
         p.y = groundTop + EYE_HEIGHT;
+      }
+      if (gap <= 0.45) {
         p.vy = 0;
         p.onGround = true;
+        this.groundedTimer = 0.16;
         return;
       }
     }
+    if (p.vy > 0.5) {
+      p.onGround = false;
+    }
+  }
+
+  resolveVertical(p, prevY) {
+    void prevY;
 
     if (p.vy > 0) {
       const head = p.y + HEAD_OFFSET;
@@ -432,6 +463,11 @@ export class Game {
     const prevY = p.y;
     this.moveWithCollision('y', p.vy * dt);
     this.resolveVertical(p, prevY);
+    this.applyGroundContact(p);
+
+    if (!p.onGround && this.groundedTimer > 0) {
+      this.groundedTimer -= dt;
+    }
 
     if (p.y < -5) {
       this.snapPlayerToGround();
@@ -528,10 +564,16 @@ export class Game {
   }
 
   jump() {
-    if (this.player.onGround) {
-      this.player.vy = JUMP_VELOCITY;
-      this.player.onGround = false;
-    }
+    if (!this.running || !this.world) return;
+    const p = this.player;
+    if (p.vy > 1.2) return;
+
+    const grounded = p.onGround || this.isOnGround() || this.groundedTimer > 0;
+    if (!grounded) return;
+
+    p.vy = JUMP_VELOCITY;
+    p.onGround = false;
+    this.groundedTimer = 0;
   }
 
   loop(time) {
@@ -539,7 +581,6 @@ export class Game {
     const dt = Math.min(0.05, (time - this.lastTime) / 1000);
     this.lastTime = time;
 
-    this.player.onGround = false;
     this.physics(dt);
 
     this.updateCamera();
