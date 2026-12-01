@@ -82,17 +82,20 @@ export class UI {
     root.querySelector('#btn-craft-quick').addEventListener('click', () => this.openInventory());
     root.querySelector('#btn-close-inventory').addEventListener('click', () => this.dialogInv.close());
 
-    root.querySelector('#btn-mine').addEventListener('click', () => this.handlers.onMine?.());
-    root.querySelector('#btn-place').addEventListener('click', () => this.handlers.onPlace?.());
-    const jumpBtn = root.querySelector('#btn-jump');
-    jumpBtn.addEventListener(
-      'pointerdown',
-      (e) => {
+    const bindTap = (id, handler) => {
+      const el = root.querySelector(`#${id}`);
+      if (!el) return;
+      const fire = (e) => {
         e.preventDefault();
-        this.handlers.onJump?.();
-      },
-      { passive: false }
-    );
+        e.stopPropagation();
+        handler();
+      };
+      el.addEventListener('pointerdown', fire, { passive: false });
+      el.addEventListener('click', (e) => e.preventDefault());
+    };
+    bindTap('btn-mine', () => this.handlers.onMine?.());
+    bindTap('btn-place', () => this.handlers.onPlace?.());
+    bindTap('btn-jump', () => this.handlers.onJump?.());
 
     this.bindJoystick(root);
     this.bindLookTouch(root);

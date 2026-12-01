@@ -512,23 +512,55 @@ export class Game {
 
   raycastBlock(maxDist = 6) {
     this.raycaster.setFromCamera(this.pointer, this.camera);
+    this.raycaster.far = maxDist;
+    this.raycaster.near = 0.05;
     const meshes = [];
     for (const g of this.chunkMeshes.values()) {
       g.traverse((c) => {
-        if (c.isMesh) meshes.push(c);
+        if (c.isInstancedMesh) meshes.push(c);
       });
     }
     if (meshes.length === 0) return null;
-    const hits = this.raycaster.intersectObjects(meshes, true);
+    const hits = this.raycaster.intersectObjects(meshes, false);
     if (!hits.length || hits[0].distance > maxDist) return null;
     const hit = hits[0];
-    const wx = Math.floor(hit.point.x + hit.face.normal.x * 0.45);
-    const wy = Math.floor(hit.point.y + hit.face.normal.y * 0.45);
-    const wz = Math.floor(hit.point.z + hit.face.normal.z * 0.45);
-    const placeX = Math.floor(hit.point.x - hit.face.normal.x * 0.45);
-    const placeY = Math.floor(hit.point.y - hit.face.normal.y * 0.45);
-    const placeZ = Math.floor(hit.point.z - hit.face.normal.z * 0.45);
-    return { break: { x: wx, y: wy, z: wz }, place: { x: placeX, y: placeY, z: placeZ }, blockId: this.world.getBlock(wx, wy, wz) };
+    const normal = hit.face?.normal?.clone();
+    if (normal && hit.object) {
+      normal.transformDirection(hit.object.matrixWorld);
+      normal.normalize();
+    } else if (normal) {
+      normal.normalize();
+    }
+
+    let bx;
+    let by;
+    let bz;
+    if (hit.instanceId !== undefined && hit.object.isInstancedMesh) {
+      const inst = new THREE.Matrix4();
+      hit.object.getMatrixAt(hit.instanceId, inst);
+      const worldM = new THREE.Matrix4().multiplyMatrices(hit.object.matrixWorld, inst);
+      const center = new THREE.Vector3().setFromMatrixPosition(worldM);
+      bx = Math.floor(center.x);
+      by = Math.floor(center.y);
+      bz = Math.floor(center.z);
+    } else if (normal) {
+      bx = Math.floor(hit.point.x + normal.x * 0.45);
+      by = Math.floor(hit.point.y + normal.y * 0.45);
+      bz = Math.floor(hit.point.z + normal.z * 0.45);
+    } else {
+      return null;
+    }
+
+    const n = normal || new THREE.Vector3(0, 0, 0);
+    const placeX = Math.floor(hit.point.x - n.x * 0.45);
+    const placeY = Math.floor(hit.point.y - n.y * 0.45);
+    const placeZ = Math.floor(hit.point.z - n.z * 0.45);
+    const blockId = this.world.getBlock(bx, by, bz, true);
+    return {
+      break: { x: bx, y: by, z: bz },
+      place: { x: placeX, y: placeY, z: placeZ },
+      blockId,
+    };
   }
 
   getMiningTime(blockId) {
@@ -575,10 +607,13 @@ export class Game {
     const hit = this.raycastBlock();
     if (!hit) return;
     const { x, y, z } = hit.place;
-    const px = Math.floor(this.player.x);
-    const py = Math.floor(this.player.y);
-    const pz = Math.floor(this.player.z);
-    if (Math.abs(x - px) <= 1 && Math.abs(z - pz) <= 1 && (y === py || y === py - 1 || y === py + 1)) return;
+    const minX = Math.floor(this.player.x - PLAYER_RADIUS);
+    const maxX = Math.floor(this.player.x + PLAYER_RADIUS);
+    const footY = Math.floor(this.player.y - EYE_HEIGHT);
+    const headY = Math.floor(this.player.y + HEAD_OFFSET);
+    const minZ = Math.floor(this.player.z - PLAYER_RADIUS);
+    const maxZ = Math.floor(this.player.z + PLAYER_RADIUS);
+    if (x >= minX && x <= maxX && z >= minZ && z <= maxZ && y >= footY - 1 && y <= headY + 1) return;
 
     const stack = this.inventory.getSelectedStack();
     if (!stack) return;
