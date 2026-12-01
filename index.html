@@ -74,7 +74,6 @@
           <span class="hud-loading" id="hud-loading" hidden>Carregando…</span>
         </div>
         <div id="touch-look" class="touch-zone touch-zone--look" aria-label="Arraste para olhar"></div>
-        <div class="hotbar" id="hotbar" role="toolbar" aria-label="Hotbar"></div>
         <footer class="hud-footer">
           <div class="hud-bottom">
             <button type="button" class="hud-btn" id="btn-inventory">Inventário</button>
@@ -119,11 +118,13 @@
             <div class="craft-output" id="craft-output-2"></div>
           </div>
           <div class="inv-area">
+            <p class="craft-label">Mão (toque para selecionar o slot ativo)</p>
+            <div class="inv-grid inv-hotbar" id="inv-hotbar"></div>
             <p class="craft-label">Itens</p>
             <div class="inv-grid" id="inv-grid"></div>
           </div>
         </div>
-        <p class="craft-hint" id="craft-hint">Arraste itens ou toque para mover. Resultado aparece à direita.</p>
+        <p class="craft-hint" id="craft-hint">Toque um slot da mão para equipar. Itens: toque para mover. Craft: resultado à direita.</p>
       </dialog>
     </section>
   </div>

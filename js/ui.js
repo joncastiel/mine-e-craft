@@ -13,7 +13,7 @@ export class UI {
       settings: root.querySelector('#screen-settings'),
       game: root.querySelector('#screen-game'),
     };
-    this.hotbarEl = root.querySelector('#hotbar');
+    this.invHotbarEl = root.querySelector('#inv-hotbar');
     this.invGrid = root.querySelector('#inv-grid');
     this.craft2 = root.querySelector('#craft-grid-2');
     this.craft3 = root.querySelector('#craft-grid-3');
@@ -249,6 +249,20 @@ export class UI {
       });
     };
 
+    if (this.invHotbarEl) {
+      this.invHotbarEl.innerHTML = '';
+      inv.hotbar.forEach((stack, i) => {
+        const slot = document.createElement('div');
+        slot.className =
+          'inv-slot craft-slot hotbar-slot' + (i === inv.selected ? ' hotbar-slot--selected' : '');
+        this.renderSlot(slot, stack, () => {
+          inv.selected = i;
+          this.renderInventory();
+        });
+        this.invHotbarEl.appendChild(slot);
+      });
+    }
+
     makeGrid(this.invGrid, inv.slots, inv.slots);
     makeGrid(this.craft2, inv.craft2, inv.craft2);
     makeGrid(this.craft3, inv.craft3, inv.craft3);
@@ -288,17 +302,6 @@ export class UI {
   }
 
   renderHotbar() {
-    const inv = this.handlers.getInventory?.();
-    if (!inv) return;
-    this.hotbarEl.innerHTML = '';
-    inv.hotbar.forEach((stack, i) => {
-      const slot = document.createElement('div');
-      slot.className = 'hotbar-slot' + (i === inv.selected ? ' hotbar-slot--selected' : '');
-      this.renderSlot(slot, stack, () => {
-        inv.selected = i;
-        this.renderHotbar();
-      });
-      this.hotbarEl.appendChild(slot);
-    });
+    /* Barra de slots removida do HUD; slots ficam só no inventário */
   }
 }

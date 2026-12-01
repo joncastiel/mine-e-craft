@@ -306,22 +306,9 @@ body {
   pointer-events: auto;
 }
 
-/* Hotbar: sempre embaixo, acima dos controles */
-#hotbar.hotbar {
-  position: absolute;
-  left: 50%;
-  right: auto;
-  top: auto;
-  bottom: calc(132px + env(safe-area-inset-bottom, 0px));
-  transform: translateX(-50%);
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: rgba(0, 0, 0, 0.55);
-  border-radius: 8px;
-  max-width: min(100vw - 16px, 440px);
-  z-index: 30;
-  pointer-events: auto;
+.inv-hotbar {
+  grid-template-columns: repeat(9, 48px);
+  margin-bottom: 12px;
 }
 
 .hotbar-slot {
@@ -378,7 +365,7 @@ body {
   top: max(52px, calc(env(safe-area-inset-top) + 48px));
   left: 46%;
   right: 0;
-  bottom: 220px;
+  bottom: 180px;
   pointer-events: auto;
   touch-action: none;
   z-index: 5;
