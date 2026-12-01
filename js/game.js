@@ -624,7 +624,7 @@ export class Game {
   }
 
   look(dx, dy) {
-    const sens = (this.settings.sensitivity || 1) * 0.012;
+    const sens = (this.settings.sensitivity || 1) * 0.028;
     const inv = this.settings.invertY ? -1 : 1;
     this.player.yaw -= dx * sens;
     this.player.pitch -= dy * sens * inv;

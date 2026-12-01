@@ -109,58 +109,77 @@ export class UI {
   }
 
   bindLookTouch(root) {
-    const lookZone = root.querySelector('#touch-look');
-    if (!lookZone) return;
+    const gameScreen = root.querySelector('#screen-game');
+    if (!gameScreen) return;
 
     const lookTouches = new Map();
+    const blockSelector =
+      '#joystick-move, .hud-footer, .hud-top, button, .hud-btn, .hud-icon-btn, dialog, .game-dialog';
 
-    const onLookTouchStart = (e) => {
-      for (const t of e.changedTouches) {
-        lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
-      }
+    const isLookBlocked = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return true;
+      return !!el.closest(blockSelector);
     };
 
-    const onLookTouchMove = (e) => {
+    const onTouchStart = (e) => {
+      if (!this.screens.game.classList.contains('screen--active')) return;
       for (const t of e.changedTouches) {
+        if (isLookBlocked(t.clientX, t.clientY)) continue;
+        lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
+      }
+      if (lookTouches.size > 0) e.preventDefault();
+    };
+
+    const onTouchMove = (e) => {
+      let moved = false;
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
         const prev = lookTouches.get(t.identifier);
         if (!prev) continue;
         const dx = t.clientX - prev.x;
         const dy = t.clientY - prev.y;
-        this.handlers.onLook?.(dx, dy);
+        if (dx !== 0 || dy !== 0) {
+          this.handlers.onLook?.(dx, dy);
+          moved = true;
+        }
         lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY });
-        e.preventDefault();
       }
+      if (moved) e.preventDefault();
     };
 
-    const onLookTouchEnd = (e) => {
+    const onTouchEnd = (e) => {
       for (const t of e.changedTouches) {
         lookTouches.delete(t.identifier);
       }
     };
 
-    lookZone.addEventListener('touchstart', onLookTouchStart, { passive: false });
-    lookZone.addEventListener('touchmove', onLookTouchMove, { passive: false });
-    lookZone.addEventListener('touchend', onLookTouchEnd);
-    lookZone.addEventListener('touchcancel', onLookTouchEnd);
+    gameScreen.addEventListener('touchstart', onTouchStart, { passive: false });
+    gameScreen.addEventListener('touchmove', onTouchMove, { passive: false });
+    gameScreen.addEventListener('touchend', onTouchEnd, { passive: true });
+    gameScreen.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     let lookPointerId = null;
     let lookLast = null;
-    lookZone.addEventListener(
+    gameScreen.addEventListener(
       'pointerdown',
       (e) => {
         if (e.pointerType === 'touch') return;
+        if (!this.screens.game.classList.contains('screen--active')) return;
+        if (isLookBlocked(e.clientX, e.clientY)) return;
         lookPointerId = e.pointerId;
         lookLast = { x: e.clientX, y: e.clientY };
-        lookZone.setPointerCapture(e.pointerId);
+        gameScreen.setPointerCapture?.(e.pointerId);
       },
       { passive: true }
     );
-    lookZone.addEventListener('pointermove', (e) => {
+    gameScreen.addEventListener('pointermove', (e) => {
       if (lookPointerId !== e.pointerId || !lookLast) return;
       this.handlers.onLook?.(e.clientX - lookLast.x, e.clientY - lookLast.y);
       lookLast = { x: e.clientX, y: e.clientY };
     });
-    lookZone.addEventListener('pointerup', () => {
+    gameScreen.addEventListener('pointerup', (e) => {
+      if (lookPointerId !== e.pointerId) return;
       lookPointerId = null;
       lookLast = null;
     });

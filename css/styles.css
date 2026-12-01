@@ -362,13 +362,9 @@ body {
 
 .touch-zone--look {
   position: absolute;
-  top: max(52px, calc(env(safe-area-inset-top) + 48px));
-  left: 46%;
-  right: 0;
-  bottom: 180px;
-  pointer-events: auto;
-  touch-action: none;
-  z-index: 5;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 }
 
 .touch-move {
