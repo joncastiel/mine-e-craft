@@ -476,7 +476,7 @@ export class Game {
         sx /= len;
         sy /= len;
       }
-      strafe = sx;
+      strafe = -sx;
       forward = -sy;
     } else {
       strafe = this.move.right - this.move.left;

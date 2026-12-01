@@ -285,8 +285,8 @@ body {
 
 .hotbar {
   position: fixed;
-  top: max(52px, calc(env(safe-area-inset-top) + 46px));
   left: 50%;
+  bottom: max(148px, calc(env(safe-area-inset-bottom) + 140px));
   transform: translateX(-50%);
   display: flex;
   gap: 4px;
@@ -352,10 +352,10 @@ body {
 
 .touch-zone--look {
   position: absolute;
-  top: max(108px, calc(env(safe-area-inset-top) + 102px));
+  top: max(52px, calc(env(safe-area-inset-top) + 48px));
   left: 46%;
   right: 0;
-  bottom: 150px;
+  bottom: max(200px, calc(env(safe-area-inset-bottom) + 190px));
   pointer-events: auto;
   touch-action: none;
   z-index: 5;
