@@ -73,23 +73,25 @@
           <span class="hud-world-name" id="hud-world-name"></span>
           <span class="hud-loading" id="hud-loading" hidden>Carregando…</span>
         </div>
-        <div class="hotbar" id="hotbar"></div>
-        <div class="hud-bottom">
-          <button type="button" class="hud-btn" id="btn-inventory">Inventário</button>
-          <button type="button" class="hud-btn hud-btn--craft" id="btn-craft-quick">Craft</button>
-        </div>
         <div id="touch-look" class="touch-zone touch-zone--look" aria-label="Arraste para olhar"></div>
-        <div class="touch-move">
-          <div class="joystick" id="joystick-move" aria-label="Analógico de movimento">
-            <div class="joystick-base"></div>
-            <div class="joystick-stick" id="joystick-stick"></div>
+        <footer class="hud-footer">
+          <div class="hotbar" id="hotbar"></div>
+          <div class="hud-bottom">
+            <button type="button" class="hud-btn" id="btn-inventory">Inventário</button>
+            <button type="button" class="hud-btn hud-btn--craft" id="btn-craft-quick">Craft</button>
           </div>
-          <div class="action-stack">
-            <button type="button" class="action-btn action-btn--jump" id="btn-jump">Pular</button>
-            <button type="button" class="action-btn action-btn--mine" id="btn-mine">Quebrar</button>
-            <button type="button" class="action-btn action-btn--place" id="btn-place">Colocar</button>
+          <div class="touch-move">
+            <div class="joystick" id="joystick-move" aria-label="Analógico de movimento">
+              <div class="joystick-base"></div>
+              <div class="joystick-stick" id="joystick-stick"></div>
+            </div>
+            <div class="action-stack">
+              <button type="button" class="action-btn action-btn--jump" id="btn-jump">Pular</button>
+              <button type="button" class="action-btn action-btn--mine" id="btn-mine">Quebrar</button>
+              <button type="button" class="action-btn action-btn--place" id="btn-place">Colocar</button>
+            </div>
           </div>
-        </div>
+        </footer>
       </div>
 
       <!-- Pausa -->

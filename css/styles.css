@@ -283,19 +283,37 @@ body {
   white-space: nowrap;
 }
 
+.hud-footer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px max(8px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.hud-footer > * {
+  pointer-events: auto;
+}
+
 .hotbar {
-  position: fixed;
-  left: 50%;
-  bottom: max(148px, calc(env(safe-area-inset-bottom) + 140px));
-  transform: translateX(-50%);
+  position: relative;
+  top: auto;
+  bottom: auto;
+  left: auto;
+  transform: none;
   display: flex;
   gap: 4px;
   padding: 4px;
   background: rgba(0, 0, 0, 0.55);
   border-radius: 8px;
-  pointer-events: auto;
-  z-index: 25;
   max-width: min(100vw - 16px, 440px);
+  order: 1;
 }
 
 .hotbar-slot {
@@ -332,12 +350,10 @@ body {
 }
 
 .hud-bottom {
-  position: absolute;
-  bottom: max(12px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%);
+  position: relative;
   display: flex;
   gap: 8px;
+  order: 2;
 }
 
 .hud-btn {
@@ -355,27 +371,23 @@ body {
   top: max(52px, calc(env(safe-area-inset-top) + 48px));
   left: 46%;
   right: 0;
-  bottom: max(200px, calc(env(safe-area-inset-bottom) + 190px));
+  bottom: 220px;
   pointer-events: auto;
   touch-action: none;
   z-index: 5;
 }
 
 .touch-move {
-  position: absolute;
-  bottom: max(56px, calc(env(safe-area-inset-bottom) + 40px));
-  left: max(10px, env(safe-area-inset-left));
-  right: max(10px, env(safe-area-inset-right));
+  position: relative;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.touch-move > * {
-  pointer-events: auto;
+  order: 3;
+  padding: 0 max(2px, env(safe-area-inset-left)) 0 max(2px, env(safe-area-inset-right));
+  box-sizing: border-box;
 }
 
 .joystick {
@@ -579,6 +591,6 @@ body {
 }
 
 #screen-game.paused #touch-look,
-#screen-game.paused .touch-move {
+#screen-game.paused .hud-footer {
   pointer-events: none;
 }
