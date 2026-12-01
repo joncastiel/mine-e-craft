@@ -1,0 +1,549 @@
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+import { World } from './world.js';
+import { BLOCKS, CHUNK_SIZE, WORLD_HEIGHT, SEA_LEVEL, getBlock } from './blocks.js';
+import { createBlockTexture } from './textures.js';
+import { ITEM_META } from './items.js';
+
+const BLOCK_GEOMETRY = new THREE.BoxGeometry(1, 1, 1);
+const EYE_HEIGHT = 1.62;
+const HEAD_OFFSET = 0.15;
+const PLAYER_RADIUS = 0.32;
+const GRAVITY = 26;
+const JUMP_VELOCITY = 9.2;
+
+export class Game {
+  constructor(canvas, options) {
+    this.canvas = canvas;
+    this.settings = options.settings;
+    this.onInventoryChange = options.onInventoryChange;
+
+    this.world = null;
+    this.inventory = options.inventory;
+
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x87ceeb);
+    this.scene.fog = new THREE.Fog(0x87ceeb, 40, 90);
+
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 120);
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor(0x87ceeb);
+
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.65);
+    this.scene.add(this.ambient);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    this.sun.position.set(30, 60, 20);
+    this.scene.add(this.sun);
+    this.hemi = new THREE.HemisphereLight(0xb1e0ff, 0x3d2817, 0.55);
+    this.scene.add(this.hemi);
+
+    this.chunkMeshes = new Map();
+    this.materialCache = new Map();
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2(0, 0);
+
+    this.player = {
+      x: 0.5,
+      y: SEA_LEVEL + 6,
+      z: 0.5,
+      vy: 0,
+      yaw: 0,
+      pitch: 0,
+      onGround: false,
+      height: 1.7,
+      speed: 6,
+    };
+
+    this.move = { forward: 0, back: 0, left: 0, right: 0, analogX: 0, analogY: 0 };
+    this.running = false;
+    this.booting = false;
+    this.lastTime = 0;
+    this.highlight = null;
+
+    this.boundResize = () => this.resize();
+    window.addEventListener('resize', this.boundResize);
+  }
+
+  getMaterial(blockId, face) {
+    const key = `${blockId}-${face}`;
+    if (!this.materialCache.has(key)) {
+      const tex = createBlockTexture(blockId, face);
+      const block = getBlock(blockId);
+      const map = tex
+        ? new THREE.CanvasTexture(tex)
+        : null;
+      if (map) {
+        map.magFilter = THREE.NearestFilter;
+        map.minFilter = THREE.NearestFilter;
+        map.needsUpdate = true;
+      }
+      const mat = new THREE.MeshLambertMaterial({
+        map,
+        color: map ? 0xffffff : 0x888888,
+        transparent: !!block?.transparent,
+        opacity: block?.transparent ? 0.85 : 1,
+      });
+      if (block?.emissive) {
+        mat.emissive = new THREE.Color(0xffee88);
+        mat.emissiveIntensity = 0.35;
+      }
+      this.materialCache.set(key, mat);
+    }
+    return this.materialCache.get(key);
+  }
+
+  buildChunkMesh(chunk) {
+    const group = new THREE.Group();
+    group.position.set(chunk.cx * CHUNK_SIZE, 0, chunk.cz * CHUNK_SIZE);
+
+    const { data } = chunk;
+    const neighborSolidLocal = (lx, y, lz) => {
+      if (y < 0 || y >= WORLD_HEIGHT) return false;
+      if (lx < 0 || lx >= CHUNK_SIZE || lz < 0 || lz >= CHUNK_SIZE) return false;
+      const nid = data[this.world.index(lx, y, lz)];
+      return nid !== 0 && !getBlock(nid)?.transparent;
+    };
+
+    const buckets = new Map();
+
+    for (let lz = 0; lz < CHUNK_SIZE; lz++) {
+      for (let y = 0; y < WORLD_HEIGHT; y++) {
+        for (let lx = 0; lx < CHUNK_SIZE; lx++) {
+          const id = data[this.world.index(lx, y, lz)];
+          if (!id) continue;
+          const vis =
+            !neighborSolidLocal(lx + 1, y, lz) ||
+            !neighborSolidLocal(lx - 1, y, lz) ||
+            !neighborSolidLocal(lx, y + 1, lz) ||
+            !neighborSolidLocal(lx, y - 1, lz) ||
+            !neighborSolidLocal(lx, y, lz + 1) ||
+            !neighborSolidLocal(lx, y, lz - 1);
+          if (!vis) continue;
+          if (!buckets.has(id)) buckets.set(id, []);
+          buckets.get(id).push(lx + 0.5, y + 0.5, lz + 0.5);
+        }
+      }
+    }
+
+    const matrix = new THREE.Matrix4();
+    for (const [id, coords] of buckets) {
+      const count = coords.length / 3;
+      const mesh = new THREE.InstancedMesh(BLOCK_GEOMETRY, this.getMaterial(id, 'side'), count);
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      for (let i = 0; i < count; i++) {
+        matrix.makeTranslation(coords[i * 3], coords[i * 3 + 1], coords[i * 3 + 2]);
+        mesh.setMatrixAt(i, matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      group.add(mesh);
+    }
+
+    return group;
+  }
+
+  loadChunkMesh(cx, cz) {
+    const key = `${cx},${cz}`;
+    if (this.chunkMeshes.has(key)) return;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        this.world.getChunk(cx + dx, cz + dz);
+      }
+    }
+    const chunk = this.world.getChunk(cx, cz);
+    const mesh = this.buildChunkMesh(chunk);
+    this.chunkMeshes.set(key, mesh);
+    this.scene.add(mesh);
+  }
+
+  refreshChunksNearPlayer() {
+    if (!this.world) return;
+    const radius = 3;
+    this.world.ensureChunksAround(this.player.x, this.player.z, radius);
+    const coords = this.world.getLoadedChunkCoords(this.player.x, this.player.z, radius);
+    const needed = new Set(coords.map((c) => `${c.cx},${c.cz}`));
+
+    for (const { cx, cz } of coords) {
+      this.loadChunkMesh(cx, cz);
+    }
+
+    for (const [key, mesh] of [...this.chunkMeshes.entries()]) {
+      if (!needed.has(key)) {
+        this.scene.remove(mesh);
+        mesh.traverse((o) => {
+          if (o.geometry && o.geometry !== BLOCK_GEOMETRY) o.geometry.dispose();
+        });
+        this.chunkMeshes.delete(key);
+      }
+    }
+
+  }
+
+  rebuildChunkAt(wx, wz) {
+    const cx = Math.floor(wx / CHUNK_SIZE);
+    const cz = Math.floor(wz / CHUNK_SIZE);
+    const key = `${cx},${cz}`;
+    const old = this.chunkMeshes.get(key);
+    if (old) {
+      this.scene.remove(old);
+      this.chunkMeshes.delete(key);
+    }
+    const chunk = this.world.getChunk(cx, cz);
+    const mesh = this.buildChunkMesh(chunk);
+    this.chunkMeshes.set(key, mesh);
+    this.scene.add(mesh);
+  }
+
+  findSolidTopY(wx, wz) {
+    for (let y = WORLD_HEIGHT - 1; y >= 0; y--) {
+      const id = this.world.getBlock(wx, y, wz, true);
+      const def = getBlock(id);
+      if (def?.solid && !def.transparent) return y + 1;
+    }
+    return SEA_LEVEL + 1;
+  }
+
+  snapPlayerToGround() {
+    const wx = Math.floor(this.player.x);
+    const wz = Math.floor(this.player.z);
+    const top = this.findSolidTopY(wx, wz);
+    this.player.y = top + EYE_HEIGHT;
+    this.player.vy = 0;
+    this.player.onGround = true;
+  }
+
+  start(worldName) {
+    this.stop();
+    try {
+      this.world = new World(worldName);
+      this.player.x = 0.5;
+      this.player.z = 0.5;
+      this.player.yaw = 0;
+      this.player.pitch = 0;
+      this.chunkMeshes.clear();
+      this.world.ensureChunksAround(this.player.x, this.player.z, 2);
+      this.snapPlayerToGround();
+      const pcx = Math.floor(this.player.x / CHUNK_SIZE);
+      const pcz = Math.floor(this.player.z / CHUNK_SIZE);
+      const startCoords = this.world.getLoadedChunkCoords(this.player.x, this.player.z, 3);
+      this.booting = true;
+      const loadEl = document.getElementById('hud-loading');
+      if (loadEl) loadEl.hidden = false;
+      for (const { cx, cz } of startCoords) {
+        this.loadChunkMesh(cx, cz);
+      }
+      this.booting = false;
+      if (loadEl) loadEl.hidden = true;
+      this.move = { forward: 0, back: 0, left: 0, right: 0, analogX: 0, analogY: 0 };
+      this.running = true;
+      this.lastTime = performance.now();
+      requestAnimationFrame(() => {
+        this.resize();
+        this.updateCamera();
+        this.renderer.render(this.scene, this.camera);
+        requestAnimationFrame((t) => this.loop(t));
+      });
+    } catch (err) {
+      console.error(err);
+      alert('Não foi possível criar o mundo. Veja o console (F12) para detalhes.');
+      this.running = false;
+      throw err;
+    }
+  }
+
+  stop() {
+    this.running = false;
+    for (const mesh of this.chunkMeshes.values()) {
+      this.scene.remove(mesh);
+    }
+    this.chunkMeshes.clear();
+    this.world = null;
+  }
+
+  resize() {
+    const rect = this.canvas.getBoundingClientRect();
+    let w = Math.round(rect.width) || window.innerWidth;
+    let h = Math.round(rect.height) || window.innerHeight;
+    if (w < 2 || h < 2) {
+      w = window.innerWidth;
+      h = window.innerHeight;
+    }
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h, false);
+  }
+
+  updateCamera() {
+    const p = this.player;
+    const cy = Math.cos(p.pitch);
+    this.camera.position.set(p.x, p.y + 0.15, p.z);
+    const lookX = p.x + Math.sin(p.yaw) * cy;
+    const lookY = p.y + 0.15 + Math.sin(p.pitch);
+    const lookZ = p.z + Math.cos(p.yaw) * cy;
+    this.camera.lookAt(lookX, lookY, lookZ);
+  }
+
+  blockSolid(wx, wy, wz) {
+    const id = this.world.getBlock(wx, wy, wz, true);
+    const def = getBlock(id);
+    return !!(def?.solid && !def.transparent);
+  }
+
+  playerIntersectsSolid(px, py, pz, mode = 'full') {
+    const minX = Math.floor(px - PLAYER_RADIUS);
+    const maxX = Math.floor(px + PLAYER_RADIUS);
+    const feet = py - EYE_HEIGHT;
+    let minY;
+    if (mode === 'horizontal') minY = Math.floor(feet + 0.12);
+    else if (mode === 'up') minY = Math.floor(feet + 0.15);
+    else if (mode === 'down') minY = Math.floor(feet - 0.4);
+    else minY = Math.floor(feet - 0.02);
+    const maxY = Math.floor(py + HEAD_OFFSET);
+    const minZ = Math.floor(pz - PLAYER_RADIUS);
+    const maxZ = Math.floor(pz + PLAYER_RADIUS);
+    for (let bx = minX; bx <= maxX; bx++) {
+      for (let by = minY; by <= maxY; by++) {
+        for (let bz = minZ; bz <= maxZ; bz++) {
+          if (this.blockSolid(bx, by, bz)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  moveWithCollision(axis, delta) {
+    const p = this.player;
+    if (Math.abs(delta) < 1e-6) return;
+    const step = Math.sign(delta);
+    const limit = Math.abs(delta);
+    const horiz = axis === 'x' || axis === 'z';
+    const vertMode = delta > 0 ? 'up' : 'down';
+    const collideMode = horiz ? 'horizontal' : vertMode;
+    let moved = 0;
+    const stepSize = horiz ? 0.08 : 0.06;
+
+    while (moved + stepSize < limit) {
+      const seg = Math.min(stepSize, limit - moved);
+      if (axis === 'x') p.x += step * seg;
+      else if (axis === 'z') p.z += step * seg;
+      else p.y += step * seg;
+      if (this.playerIntersectsSolid(p.x, p.y, p.z, collideMode)) {
+        if (axis === 'x') p.x -= step * seg;
+        else if (axis === 'z') p.z -= step * seg;
+        else p.y -= step * seg;
+        break;
+      }
+      moved += seg;
+    }
+
+    const rem = limit - moved;
+    if (rem > 1e-6) {
+      if (axis === 'x') p.x += step * rem;
+      else if (axis === 'z') p.z += step * rem;
+      else p.y += step * rem;
+      if (this.playerIntersectsSolid(p.x, p.y, p.z, collideMode)) {
+        if (axis === 'x') p.x -= step * rem;
+        else if (axis === 'z') p.z -= step * rem;
+        else p.y -= step * rem;
+      }
+    }
+  }
+
+  resolveVertical(p, prevY) {
+    p.onGround = false;
+    const feet = p.y - EYE_HEIGHT;
+    const prevFeet = prevY - EYE_HEIGHT;
+
+    if (p.vy <= 0) {
+      const minX = Math.floor(p.x - PLAYER_RADIUS);
+      const maxX = Math.floor(p.x + PLAYER_RADIUS);
+      const minZ = Math.floor(p.z - PLAYER_RADIUS);
+      const maxZ = Math.floor(p.z + PLAYER_RADIUS);
+      let groundTop = -Infinity;
+      const probe = Math.floor(feet - 0.05);
+      for (let bx = minX; bx <= maxX; bx++) {
+        for (let bz = minZ; bz <= maxZ; bz++) {
+          for (let by = probe; by >= probe - 2; by--) {
+            if (!this.blockSolid(bx, by, bz)) continue;
+            groundTop = Math.max(groundTop, by + 1);
+          }
+        }
+      }
+      if (groundTop > -Infinity && feet <= groundTop + 0.05 && prevFeet >= groundTop - 0.2) {
+        p.y = groundTop + EYE_HEIGHT;
+        p.vy = 0;
+        p.onGround = true;
+        return;
+      }
+    }
+
+    if (p.vy > 0) {
+      const head = p.y + HEAD_OFFSET;
+      const minX = Math.floor(p.x - PLAYER_RADIUS);
+      const maxX = Math.floor(p.x + PLAYER_RADIUS);
+      const minZ = Math.floor(p.z - PLAYER_RADIUS);
+      const maxZ = Math.floor(p.z + PLAYER_RADIUS);
+      const ceilY = Math.floor(head + 0.05);
+      for (let bx = minX; bx <= maxX; bx++) {
+        for (let bz = minZ; bz <= maxZ; bz++) {
+          if (!this.blockSolid(bx, ceilY, bz)) continue;
+          p.y = ceilY - HEAD_OFFSET - 0.01;
+          p.vy = 0;
+          return;
+        }
+      }
+    }
+  }
+
+  physics(dt) {
+    const p = this.player;
+    this.world.ensureChunksAround(p.x, p.z, 2);
+
+    let sx = this.move.analogX;
+    let sy = this.move.analogY;
+    const analogLen = Math.hypot(sx, sy);
+    if (analogLen < 0.12) {
+      sx = this.move.right - this.move.left;
+      sy = this.move.back - this.move.forward;
+    } else if (analogLen > 1) {
+      sx /= analogLen;
+      sy /= analogLen;
+    }
+    const strafe = sx;
+    const forward = -sy;
+    const speed = p.speed * Math.min(1.8, this.settings.sensitivity || 1);
+    let dx = strafe * speed * dt;
+    let dz = forward * speed * dt;
+
+    const sin = Math.sin(p.yaw);
+    const cos = Math.cos(p.yaw);
+    const worldX = dx * cos + dz * sin;
+    const worldZ = -dx * sin + dz * cos;
+
+    this.moveWithCollision('x', worldX);
+    this.moveWithCollision('z', worldZ);
+
+    p.vy -= GRAVITY * dt;
+    const prevY = p.y;
+    this.moveWithCollision('y', p.vy * dt);
+    this.resolveVertical(p, prevY);
+
+    if (p.y < -5) {
+      this.snapPlayerToGround();
+    }
+
+    this.refreshChunksNearPlayer();
+  }
+
+  raycastBlock(maxDist = 6) {
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const meshes = [];
+    for (const g of this.chunkMeshes.values()) {
+      g.traverse((c) => {
+        if (c.isMesh) meshes.push(c);
+      });
+    }
+    if (meshes.length === 0) return null;
+    const hits = this.raycaster.intersectObjects(meshes, true);
+    if (!hits.length || hits[0].distance > maxDist) return null;
+    const hit = hits[0];
+    const wx = Math.floor(hit.point.x + hit.face.normal.x * 0.45);
+    const wy = Math.floor(hit.point.y + hit.face.normal.y * 0.45);
+    const wz = Math.floor(hit.point.z + hit.face.normal.z * 0.45);
+    const placeX = Math.floor(hit.point.x - hit.face.normal.x * 0.45);
+    const placeY = Math.floor(hit.point.y - hit.face.normal.y * 0.45);
+    const placeZ = Math.floor(hit.point.z - hit.face.normal.z * 0.45);
+    return { break: { x: wx, y: wy, z: wz }, place: { x: placeX, y: placeY, z: placeZ }, blockId: this.world.getBlock(wx, wy, wz) };
+  }
+
+  getMiningTime(blockId) {
+    const block = getBlock(blockId);
+    if (!block || block.unbreakable) return Infinity;
+    const tool = this.inventory.selectedToolMeta();
+    let speed = 1;
+    if (block.tool === 'pickaxe' && tool?.type === 'pickaxe') {
+      speed = tool.miningSpeed;
+    } else if (tool?.type === 'pickaxe') {
+      speed = tool.miningSpeed * 0.4;
+    }
+    return Math.max(0.15, (block.hardness || 1) / speed);
+  }
+
+  mine() {
+    const hit = this.raycastBlock();
+    if (!hit || !hit.blockId) return;
+    const block = getBlock(hit.blockId);
+    if (!block || block.unbreakable) return;
+
+    const drop = block.drop ?? hit.blockId;
+    if (drop > 0) {
+      this.inventory.addStack({ kind: 'block', id: drop, count: 1 });
+      this.onInventoryChange?.();
+    }
+
+    this.world.setBlock(hit.break.x, hit.break.y, hit.break.z, 0);
+    this.rebuildChunkAt(hit.break.x, hit.break.z);
+    const neighbors = [
+      [hit.break.x + CHUNK_SIZE, hit.break.z],
+      [hit.break.x - CHUNK_SIZE, hit.break.z],
+      [hit.break.x, hit.break.z + CHUNK_SIZE],
+      [hit.break.x, hit.break.z - CHUNK_SIZE],
+    ];
+    for (const [nx, nz] of neighbors) this.rebuildChunkAt(nx, nz);
+
+    const tool = this.inventory.selectedToolMeta();
+    if (tool?.type === 'pickaxe') this.inventory.damageSelectedTool(1);
+  }
+
+  place() {
+    if (!this.inventory.selectedIsPlaceableBlock()) return;
+    const hit = this.raycastBlock();
+    if (!hit) return;
+    const { x, y, z } = hit.place;
+    const px = Math.floor(this.player.x);
+    const py = Math.floor(this.player.y);
+    const pz = Math.floor(this.player.z);
+    if (Math.abs(x - px) <= 1 && Math.abs(z - pz) <= 1 && (y === py || y === py - 1 || y === py + 1)) return;
+
+    const stack = this.inventory.getSelectedStack();
+    if (!stack) return;
+    if (!this.world.setBlock(x, y, z, stack.id)) return;
+    this.inventory.consumeSelectedBlock();
+    this.onInventoryChange?.();
+    this.rebuildChunkAt(x, z);
+  }
+
+  look(dx, dy) {
+    const sens = (this.settings.sensitivity || 1) * 0.012;
+    const inv = this.settings.invertY ? -1 : 1;
+    this.player.yaw -= dx * sens;
+    this.player.pitch -= dy * sens * inv;
+    const lim = Math.PI / 2 - 0.05;
+    this.player.pitch = Math.max(-lim, Math.min(lim, this.player.pitch));
+  }
+
+  jump() {
+    if (this.player.onGround) {
+      this.player.vy = JUMP_VELOCITY;
+      this.player.onGround = false;
+    }
+  }
+
+  loop(time) {
+    if (!this.running) return;
+    const dt = Math.min(0.05, (time - this.lastTime) / 1000);
+    this.lastTime = time;
+
+    this.player.onGround = false;
+    this.physics(dt);
+
+    this.updateCamera();
+    this.renderer.render(this.scene, this.camera);
+    requestAnimationFrame((t) => this.loop(t));
+  }
+}

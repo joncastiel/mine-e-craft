@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#1a1a2e" />
+  <title>Mine Craft Mobile</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Menu principal -->
+    <section id="screen-menu" class="screen screen--active">
+      <div class="menu-bg"></div>
+      <header class="menu-header">
+        <h1 class="logo">Mine Craft</h1>
+        <p class="tagline">Mundo infinito no celular</p>
+      </header>
+      <nav class="menu-actions">
+        <button type="button" class="btn btn--primary" id="btn-create-world">Criar mundo</button>
+        <button type="button" class="btn btn--secondary" id="btn-continue" hidden>Continuar</button>
+        <button type="button" class="btn btn--ghost" id="btn-settings">Configurações</button>
+      </nav>
+      <p class="menu-hint">32 blocos · ferramentas · crafting</p>
+    </section>
+
+    <!-- Criar mundo -->
+    <section id="screen-create" class="screen">
+      <div class="panel">
+        <h2>Novo mundo</h2>
+        <label class="field">
+          <span>Nome do mundo</span>
+          <input type="text" id="world-name" maxlength="32" placeholder="Meu mundo" autocomplete="off" />
+        </label>
+        <p class="panel-note">O mundo é gerado de forma infinita a partir do nome (seed).</p>
+        <div class="panel-actions">
+          <button type="button" class="btn btn--ghost" id="btn-create-back">Voltar</button>
+          <button type="button" class="btn btn--primary" id="btn-start-world">Criar e jogar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Configurações -->
+    <section id="screen-settings" class="screen">
+      <div class="panel">
+        <h2>Configurações</h2>
+        <label class="field field--range">
+          <span>Sensibilidade do toque</span>
+          <input type="range" id="setting-sensitivity" min="0.2" max="2" step="0.1" value="1" />
+        </label>
+        <label class="field field--range">
+          <span>Volume</span>
+          <input type="range" id="setting-volume" min="0" max="1" step="0.05" value="0.7" />
+        </label>
+        <label class="field field--toggle">
+          <span>Inverter eixo Y</span>
+          <input type="checkbox" id="setting-invert-y" />
+        </label>
+        <div class="panel-actions">
+          <button type="button" class="btn btn--ghost" id="btn-settings-back">Voltar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Jogo -->
+    <section id="screen-game" class="screen">
+      <canvas id="game-canvas"></canvas>
+      <div id="hud">
+        <div class="crosshair" aria-hidden="true"></div>
+        <div class="hud-top">
+          <button type="button" class="hud-icon-btn" id="btn-pause" title="Pausar">⏸</button>
+          <span class="hud-world-name" id="hud-world-name"></span>
+          <span class="hud-loading" id="hud-loading" hidden>Carregando…</span>
+        </div>
+        <div class="hotbar" id="hotbar"></div>
+        <div class="hud-bottom">
+          <button type="button" class="hud-btn" id="btn-inventory">Inventário</button>
+          <button type="button" class="hud-btn hud-btn--craft" id="btn-craft-quick">Craft</button>
+        </div>
+        <div id="touch-look" class="touch-zone touch-zone--look" aria-label="Arraste para olhar"></div>
+        <div class="touch-move">
+          <div class="joystick" id="joystick-move" aria-label="Analógico de movimento">
+            <div class="joystick-base"></div>
+            <div class="joystick-stick" id="joystick-stick"></div>
+          </div>
+          <div class="action-stack">
+            <button type="button" class="action-btn action-btn--jump" id="btn-jump">Pular</button>
+            <button type="button" class="action-btn action-btn--mine" id="btn-mine">Quebrar</button>
+            <button type="button" class="action-btn action-btn--place" id="btn-place">Colocar</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pausa -->
+      <dialog id="dialog-pause" class="game-dialog">
+        <h3>Pausado</h3>
+        <button type="button" class="btn btn--primary" id="btn-resume">Continuar</button>
+        <button type="button" class="btn btn--ghost" id="btn-quit-world">Sair ao menu</button>
+      </dialog>
+
+      <!-- Inventário + crafting -->
+      <dialog id="dialog-inventory" class="game-dialog game-dialog--wide">
+        <header class="dialog-header">
+          <h3>Inventário & Crafting</h3>
+          <button type="button" class="dialog-close" id="btn-close-inventory" aria-label="Fechar">×</button>
+        </header>
+        <div class="inv-layout">
+          <div class="craft-area">
+            <p class="craft-label">Mesa 3×3</p>
+            <div class="craft-grid craft-grid--3" id="craft-grid-3"></div>
+            <div class="craft-arrow">→</div>
+            <div class="craft-output" id="craft-output-3"></div>
+            <p class="craft-label">Bolso 2×2</p>
+            <div class="craft-grid craft-grid--2" id="craft-grid-2"></div>
+            <div class="craft-arrow">→</div>
+            <div class="craft-output" id="craft-output-2"></div>
+          </div>
+          <div class="inv-area">
+            <p class="craft-label">Itens</p>
+            <div class="inv-grid" id="inv-grid"></div>
+          </div>
+        </div>
+        <p class="craft-hint" id="craft-hint">Arraste itens ou toque para mover. Resultado aparece à direita.</p>
+      </dialog>
+    </section>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
