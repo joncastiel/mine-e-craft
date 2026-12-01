@@ -95,10 +95,11 @@ const ui = new UI(app, {
     if (key) game.move[key] = active ? 1 : 0;
   },
 
-  onAnalog(x, y) {
+  onAnalog(x, y, active = false) {
     if (!game) return;
     game.move.analogX = x;
     game.move.analogY = y;
+    game.analogActive = active;
   },
 });
 

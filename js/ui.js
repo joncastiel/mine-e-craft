@@ -1,4 +1,5 @@
 import { createItemIcon } from './textures.js';
+import { bindVirtualJoystick } from './joystick.js';
 import { findRecipe } from './crafting.js';
 import { BLOCKS } from './blocks.js';
 import { ITEM_META } from './items.js';
@@ -101,59 +102,7 @@ export class UI {
     const base = root.querySelector('#joystick-move');
     const stick = root.querySelector('#joystick-stick');
     if (!base || !stick) return;
-
-    const radius = 46;
-    let pointerId = null;
-    let centerX = 0;
-    let centerY = 0;
-
-    const resetStick = () => {
-      stick.style.transform = 'translate(0px, 0px)';
-      stick.classList.remove('joystick-stick--active');
-      pointerId = null;
-      this.handlers.onAnalog?.(0, 0);
-    };
-
-    const moveStick = (clientX, clientY) => {
-      let dx = clientX - centerX;
-      let dy = clientY - centerY;
-      const len = Math.hypot(dx, dy);
-      if (len > radius) {
-        dx = (dx / len) * radius;
-        dy = (dy / len) * radius;
-      }
-      stick.style.transform = `translate(${dx}px, ${dy}px)`;
-      stick.classList.add('joystick-stick--active');
-      this.handlers.onAnalog?.(dx / radius, dy / radius);
-    };
-
-    const start = (e) => {
-      if (pointerId !== null) return;
-      e.preventDefault();
-      const rect = base.getBoundingClientRect();
-      centerX = rect.left + rect.width / 2;
-      centerY = rect.top + rect.height / 2;
-      pointerId = e.pointerId ?? 1;
-      base.setPointerCapture?.(e.pointerId);
-      moveStick(e.clientX, e.clientY);
-    };
-
-    const move = (e) => {
-      if (pointerId === null || (e.pointerId != null && e.pointerId !== pointerId)) return;
-      e.preventDefault();
-      moveStick(e.clientX, e.clientY);
-    };
-
-    const end = (e) => {
-      if (e.pointerId != null && pointerId !== null && e.pointerId !== pointerId) return;
-      resetStick();
-    };
-
-    base.addEventListener('pointerdown', start, { passive: false });
-    base.addEventListener('pointermove', move, { passive: false });
-    base.addEventListener('pointerup', end);
-    base.addEventListener('pointercancel', end);
-    base.addEventListener('lostpointercapture', resetStick);
+    bindVirtualJoystick(base, stick, (x, y, active) => this.handlers.onAnalog?.(x, y, active));
   }
 
   bindLookTouch(root) {

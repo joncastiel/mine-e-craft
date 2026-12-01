@@ -22,25 +22,33 @@ export class Game {
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x87ceeb);
-    this.scene.fog = new THREE.Fog(0x87ceeb, 40, 90);
+    this.isMobile = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
-    this.camera = new THREE.PerspectiveCamera(70, 1, 0.1, 120);
+    const fogFar = this.isMobile ? 56 : 90;
+    this.scene.fog = new THREE.Fog(0x87ceeb, 22, fogFar);
+
+    const camFar = this.isMobile ? 72 : 120;
+    this.camera = new THREE.PerspectiveCamera(this.isMobile ? 75 : 70, 1, 0.1, camFar);
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: false,
       alpha: false,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(this.isMobile ? 1 : Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x87ceeb);
 
-    this.ambient = new THREE.AmbientLight(0xffffff, 0.65);
+    this.ambient = new THREE.AmbientLight(0xffffff, 0.72);
     this.scene.add(this.ambient);
-    this.sun = new THREE.DirectionalLight(0xffffff, 1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 0.55);
     this.sun.position.set(30, 60, 20);
     this.scene.add(this.sun);
-    this.hemi = new THREE.HemisphereLight(0xb1e0ff, 0x3d2817, 0.55);
-    this.scene.add(this.hemi);
+
+    this.chunkRadius = this.isMobile ? 2 : 3;
+    this.chunksPerFrame = this.isMobile ? 1 : 2;
+    this._chunkQueue = [];
+    this._lastChunkPc = { x: NaN, z: NaN };
+    this._chunkTick = 0;
 
     this.chunkMeshes = new Map();
     this.materialCache = new Map();
@@ -60,6 +68,7 @@ export class Game {
     };
 
     this.move = { forward: 0, back: 0, left: 0, right: 0, analogX: 0, analogY: 0 };
+    this.analogActive = false;
     this.running = false;
     this.booting = false;
     this.lastTime = 0;
@@ -164,13 +173,23 @@ export class Game {
 
   refreshChunksNearPlayer() {
     if (!this.world) return;
-    const radius = 3;
+    this._chunkTick = (this._chunkTick || 0) + 1;
+    const pcx = Math.floor(this.player.x / CHUNK_SIZE);
+    const pcz = Math.floor(this.player.z / CHUNK_SIZE);
+    const chunkMoved = pcx !== this._lastChunkPc.x || pcz !== this._lastChunkPc.z;
+    if (!chunkMoved && this._chunkTick % 3 !== 0 && this._chunkQueue.length === 0) return;
+
+    this._lastChunkPc = { x: pcx, z: pcz };
+    const radius = this.chunkRadius;
     this.world.ensureChunksAround(this.player.x, this.player.z, radius);
     const coords = this.world.getLoadedChunkCoords(this.player.x, this.player.z, radius);
     const needed = new Set(coords.map((c) => `${c.cx},${c.cz}`));
 
     for (const { cx, cz } of coords) {
-      this.loadChunkMesh(cx, cz);
+      const key = `${cx},${cz}`;
+      if (this.chunkMeshes.has(key)) continue;
+      const queued = this._chunkQueue.some((q) => q.cx === cx && q.cz === cz);
+      if (!queued) this._chunkQueue.push({ cx, cz });
     }
 
     for (const [key, mesh] of [...this.chunkMeshes.entries()]) {
@@ -183,6 +202,15 @@ export class Game {
       }
     }
 
+    let built = 0;
+    while (built < this.chunksPerFrame && this._chunkQueue.length > 0) {
+      const next = this._chunkQueue.shift();
+      if (!needed.has(`${next.cx},${next.cz}`)) continue;
+      if (!this.chunkMeshes.has(`${next.cx},${next.cz}`)) {
+        this.loadChunkMesh(next.cx, next.cz);
+        built++;
+      }
+    }
   }
 
   rebuildChunkAt(wx, wz) {
@@ -232,16 +260,17 @@ export class Game {
       this.snapPlayerToGround();
       const pcx = Math.floor(this.player.x / CHUNK_SIZE);
       const pcz = Math.floor(this.player.z / CHUNK_SIZE);
-      const startCoords = this.world.getLoadedChunkCoords(this.player.x, this.player.z, 3);
-      this.booting = true;
+      const radius = this.chunkRadius;
+      const startCoords = this.world.getLoadedChunkCoords(this.player.x, this.player.z, radius);
+      this._chunkQueue = startCoords
+        .filter((c) => !(c.cx === pcx && c.cz === pcz))
+        .map((c) => ({ cx: c.cx, cz: c.cz }));
+      this.booting = this._chunkQueue.length > 0;
       const loadEl = document.getElementById('hud-loading');
-      if (loadEl) loadEl.hidden = false;
-      for (const { cx, cz } of startCoords) {
-        this.loadChunkMesh(cx, cz);
-      }
-      this.booting = false;
-      if (loadEl) loadEl.hidden = true;
+      if (loadEl) loadEl.hidden = !this.booting;
+      this.loadChunkMesh(pcx, pcz);
       this.move = { forward: 0, back: 0, left: 0, right: 0, analogX: 0, analogY: 0 };
+      this.analogActive = false;
       this.running = true;
       this.lastTime = performance.now();
       requestAnimationFrame(() => {
@@ -435,19 +464,24 @@ export class Game {
     const p = this.player;
     this.world.ensureChunksAround(p.x, p.z, 2);
 
-    let sx = this.move.analogX;
-    let sy = this.move.analogY;
-    const analogLen = Math.hypot(sx, sy);
-    if (analogLen < 0.12) {
-      sx = this.move.right - this.move.left;
-      sy = this.move.back - this.move.forward;
-    } else if (analogLen > 1) {
-      sx /= analogLen;
-      sy /= analogLen;
+    let strafe;
+    let forward;
+    const speed = p.speed;
+
+    if (this.analogActive) {
+      let sx = this.move.analogX;
+      let sy = this.move.analogY;
+      const len = Math.hypot(sx, sy);
+      if (len > 1) {
+        sx /= len;
+        sy /= len;
+      }
+      strafe = sx;
+      forward = -sy;
+    } else {
+      strafe = this.move.right - this.move.left;
+      forward = this.move.forward - this.move.back;
     }
-    const strafe = sx;
-    const forward = -sy;
-    const speed = p.speed * Math.min(1.8, this.settings.sensitivity || 1);
     let dx = strafe * speed * dt;
     let dz = forward * speed * dt;
 
@@ -580,6 +614,20 @@ export class Game {
     if (!this.running) return;
     const dt = Math.min(0.05, (time - this.lastTime) / 1000);
     this.lastTime = time;
+
+    if (this.booting && this._chunkQueue.length > 0) {
+      let built = 0;
+      while (built < this.chunksPerFrame && this._chunkQueue.length > 0) {
+        const { cx, cz } = this._chunkQueue.shift();
+        this.loadChunkMesh(cx, cz);
+        built++;
+      }
+      if (this._chunkQueue.length === 0) {
+        this.booting = false;
+        const loadEl = document.getElementById('hud-loading');
+        if (loadEl) loadEl.hidden = true;
+      }
+    }
 
     this.physics(dt);
 

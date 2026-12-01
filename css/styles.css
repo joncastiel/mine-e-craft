@@ -381,6 +381,9 @@ body {
   width: 120px;
   height: 120px;
   flex-shrink: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .joystick-base {
