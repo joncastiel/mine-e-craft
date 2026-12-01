@@ -206,6 +206,8 @@ body {
 
 #screen-game.screen--active {
   display: block;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 #game-canvas {
@@ -221,6 +223,9 @@ body {
 #hud {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
   z-index: 10;
   pointer-events: none;
 }
@@ -301,19 +306,22 @@ body {
   pointer-events: auto;
 }
 
-.hotbar {
-  position: relative;
+/* Hotbar: sempre embaixo, acima dos controles */
+#hotbar.hotbar {
+  position: absolute;
+  left: 50%;
+  right: auto;
   top: auto;
-  bottom: auto;
-  left: auto;
-  transform: none;
+  bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
   display: flex;
   gap: 4px;
   padding: 4px;
   background: rgba(0, 0, 0, 0.55);
   border-radius: 8px;
   max-width: min(100vw - 16px, 440px);
-  order: 1;
+  z-index: 30;
+  pointer-events: auto;
 }
 
 .hotbar-slot {
@@ -353,7 +361,6 @@ body {
   position: relative;
   display: flex;
   gap: 8px;
-  order: 2;
 }
 
 .hud-btn {
@@ -385,7 +392,6 @@ body {
   align-items: flex-end;
   justify-content: space-between;
   gap: 8px;
-  order: 3;
   padding: 0 max(2px, env(safe-area-inset-left)) 0 max(2px, env(safe-area-inset-right));
   box-sizing: border-box;
 }
